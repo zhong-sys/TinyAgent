@@ -15,6 +15,10 @@ type Message struct {
 
 type Decide func([]Message) (string, error)
 
+func (d Decide) Chat(messages []Message) (string, error) {
+	return d(messages)
+}
+
 // 模拟模型只用于验证执行流程。
 func simulate(history []Message) (string, error) {
 	switch history[len(history)-1].Content {
@@ -27,7 +31,7 @@ func simulate(history []Message) (string, error) {
 	}
 }
 
-func run(decide Decide, cfg agent.Config) error {
+func run(model Model, cfg agent.Config) error {
 	history := []Message{
 		{"system", "每轮只回复一个动作。gateway 查询网关，battery 查询电池。查完两项后回复 finish 加空格和一句中文结论。不要解释过程。"},
 		{"user", "设备 01 离线，找出最可能的原因。"},
@@ -38,7 +42,7 @@ func run(decide Decide, cfg agent.Config) error {
 	}
 	used := map[string]bool{}
 	for step := 1; step <= cfg.MaxSteps; step++ {
-		action, err := decide(history)
+		action, err := model.Chat(history)
 		if err != nil {
 			return err
 		}
@@ -65,14 +69,16 @@ func main() {
 	}
 	model := flag.String("model", "", "LM Studio 中的模型标识，留空使用模拟模式")
 	flag.Parse()
-	decide := simulate
+	var m Model
+
 	if *model != "" {
 		fmt.Println("本地模型模式，设备数据为模拟数据")
-		decide = localModel(*model)
+		m = localModel(*model)
 	} else {
 		fmt.Println("模拟模式，使用预设决策和模拟设备数据")
+		m = MockModel{}
 	}
-	if err := run(decide, cfg); err != nil {
+	if err := run(m, cfg); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
